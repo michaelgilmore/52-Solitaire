@@ -329,7 +329,9 @@ class _SettingsState extends State<Settings> {
               const SizedBox(height: 10),
               Text(
                   'All players: ${everyone.gamesPlayed} games, '
-                  '${everyone.gamesWon} won (${_winRate(everyone)})\n'
+                  '${everyone.gamesWon} won, '
+                  '${everyone.gamesPlayed - everyone.gamesWon} lost '
+                  '(${_winRate(everyone)} won)\n'
                   'Share of all deals: ${Deals52.fractionText(everyone.gamesPlayed)}',
                   style: body,
                   textAlign: TextAlign.center),
@@ -365,6 +367,8 @@ class _SettingsState extends State<Settings> {
                 Text('Games Played: ${stats.gamesPlayed}',
                     style: TextStyle(fontSize: 20, color: foreground)),
                 Text('Games Won: ${stats.gamesWon}',
+                    style: TextStyle(fontSize: 20, color: foreground)),
+                Text('Games Lost: ${stats.gamesPlayed - stats.gamesWon}',
                     style: TextStyle(fontSize: 20, color: foreground)),
               ],
             );

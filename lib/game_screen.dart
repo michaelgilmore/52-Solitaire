@@ -25,11 +25,10 @@ class _GameScreenState extends State<GameScreen> {
   //Debugging
   final bool showCardOnTopButton = false;
 
-  final int BOTTOM_NAV_INDEX_HOME = 0;
-  final int BOTTOM_NAV_INDEX_RESET = 1;
-  final int BOTTOM_NAV_INDEX_TOOLS = 2;
-  final int BOTTOM_NAV_INDEX_USE_CARD = 3;
-  final int BOTTOM_NAV_INDEX_NEXT_CARD = 4;
+  final int BOTTOM_NAV_INDEX_RESET = 0;
+  final int BOTTOM_NAV_INDEX_TOOLS = 1;
+  final int BOTTOM_NAV_INDEX_USE_CARD = 2;
+  final int BOTTOM_NAV_INDEX_NEXT_CARD = 3;
 
   late List<PlayingCard> stock;
   List<PlayingCard> waste = [];
@@ -54,6 +53,11 @@ class _GameScreenState extends State<GameScreen> {
   Color bottomNavBackgroundColor = Colors.indigoAccent;
 
   late Quote quote;
+
+  //The current deal, and everyone's results on it before this game
+  String? currentDealId;
+  DealHistory? currentDealHistory;
+  bool currentDealWon = false;
 
   WeatherFactory? weatherFactory;
   Weather? _weather;
@@ -88,7 +92,7 @@ class _GameScreenState extends State<GameScreen> {
        }
     });
 
-    _currentBottomNavIndex = BOTTOM_NAV_INDEX_HOME;
+    _currentBottomNavIndex = BOTTOM_NAV_INDEX_RESET;
 
     stock = replayLastGame ? GameScreen.savedDeck.toList() : shuffledDeck();
     GameScreen.savedDeck = stock.toList();
@@ -323,11 +327,6 @@ class _GameScreenState extends State<GameScreen> {
                 unselectedItemColor: Colors.lightBlueAccent,
                 selectedItemColor: Colors.lightBlue,
                 items: [
-                  BottomNavigationBarItem(
-                    icon: Icon(Icons.home, color: appForegroundColor),
-                    label: 'Home',
-                    backgroundColor: bottomNavBackgroundColor,
-                  ),
                   BottomNavigationBarItem(
                     icon: Icon(Icons.recycling, color: appForegroundColor),
                     label: 'Reset',
@@ -649,6 +648,14 @@ class _GameScreenState extends State<GameScreen> {
                     //Quote
                     Text(quote.quote, style: TextStyle(fontSize: 14, color: appForegroundColor)),
                     Text('- ${quote.author}', style: TextStyle(fontSize: 8, fontStyle: FontStyle.italic, color: appForegroundColor)),
+                    //This deal's history, only if you've played it before
+                    if (currentDealHistory != null && dealHistoryText(currentDealHistory!) != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: Text(dealHistoryText(currentDealHistory!)!,
+                            textAlign: TextAlign.center,
+                            style: TextStyle(fontSize: 12, color: appForegroundColor)),
+                      ),
                   ],
                 ),
               ),
@@ -886,13 +893,23 @@ class _GameScreenState extends State<GameScreen> {
     setUpGame();
 
     setState(() {});
-
-    await PlayerSession.recordGamePlayed();
   }
 
   void setUpGame() {
 
     quote = Quote();
+
+    //Identify the deal from the deck order before dealing, then count it
+    currentDealId = DealHistory.idFor(
+        stock.map((card) => '${card.value}${card.suit}').toList());
+    currentDealHistory = null;
+    currentDealWon = false;
+    final dealId = currentDealId!;
+    PlayerSession.startDeal(dealId).then((history) {
+      if (mounted && currentDealId == dealId) {
+        setState(() => currentDealHistory = history);
+      }
+    });
 
     for (int j = 0; j < 7; j++) {
       tableau.add([]);
@@ -912,6 +929,27 @@ class _GameScreenState extends State<GameScreen> {
     for(int i = 0; i < 4; i++) {
       foundation.add([]);
     }
+  }
+
+  /// Null when the current player hasn't played this deal before.
+  String? dealHistoryText(DealHistory history) {
+    final player = PlayerSession.currentPlayer.value ?? '';
+    final mine = history.forPlayer(player);
+    if (mine == null || mine.played == 0) return null;
+
+    final times = mine.played == 1 ? 'once' : '${mine.played} times';
+    final lines = <String>["You've played this deal $times before: "
+        'won ${mine.won}, lost ${mine.lost}.'];
+
+    final othersWon = history.otherPlayersWhoWon(player);
+    final othersNeverWon = history.otherPlayersWhoNeverWon(player);
+    if (othersWon + othersNeverWon > 0) {
+      String players(int n) => n == 1 ? '1 player' : '$n players';
+      lines.add('Other players: ${players(othersWon)} won it, '
+          '${players(othersNeverWon)} never won it.');
+    }
+
+    return lines.join('\n');
   }
 
   bool checkForWin() {
@@ -1032,7 +1070,13 @@ class _GameScreenState extends State<GameScreen> {
 
   void showYouWinDialog(BuildContext context) {
 
-    PlayerSession.recordGameWon();
+    //A win can be detected more than once (e.g. tapping the empty waste
+    //pile), so only count and show it the first time for each deal
+    if (currentDealWon) return;
+    currentDealWon = true;
+    if (currentDealId != null) {
+      PlayerSession.recordDealWon(currentDealId!);
+    }
 
     showDialog(
         context: context,

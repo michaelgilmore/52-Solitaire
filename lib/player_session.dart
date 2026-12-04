@@ -17,6 +17,41 @@ class PlayerStats {
       gamesWon: gamesWon ?? this.gamesWon);
 }
 
+/// One player's results on one deal. Games started but not won count as lost.
+class DealRecord {
+  final int played;
+  final int won;
+
+  const DealRecord({this.played = 0, this.won = 0});
+
+  int get lost => played - won;
+}
+
+/// Every player's results on one deal, by player name.
+class DealHistory {
+  final Map<String, DealRecord> byPlayer;
+
+  const DealHistory(this.byPlayer);
+
+  DealRecord? forPlayer(String player) => byPlayer[player];
+
+  /// Other players who have won this deal at least once.
+  int otherPlayersWhoWon(String player) => byPlayer.entries
+      .where((e) => e.key != player && e.value.won > 0)
+      .length;
+
+  /// Other players who have played this deal but never won it.
+  int otherPlayersWhoNeverWon(String player) => byPlayer.entries
+      .where((e) => e.key != player && e.value.played > 0 && e.value.won == 0)
+      .length;
+
+  /// A short ID for a deal, made from the order of the shuffled deck, such as
+  /// ["A♠", "10♥", ...]. The same deal always gets the same ID.
+  static String idFor(List<String> cardOrder) => base64Url
+      .encode(sha256.convert(utf8.encode(cardOrder.join(','))).bytes)
+      .substring(0, 22);
+}
+
 /// Where players and their statistics are kept.
 ///
 /// [LocalPlayerRepository] keeps everything on this device. To move to cloud
@@ -41,12 +76,20 @@ abstract class PlayerRepository {
 
   Future<PlayerStats> loadStats(String player);
   Future<void> saveStats(String player, PlayerStats stats);
+
+  /// Results of every player on one deal.
+  Future<DealHistory> dealHistory(String dealId);
+  Future<void> recordDealPlayed(String dealId, String player);
+  Future<void> recordDealWon(String dealId, String player);
 }
 
 /// Stores players and their stats on this device with SharedPreferences.
 class LocalPlayerRepository implements PlayerRepository {
   static const _playersKey = 'players';
   static const _lastPlayerKey = 'current_player';
+
+  //JSON: {dealId: {player: [played, won]}}
+  static const _dealHistoryKey = 'deal_history';
 
   //Stats saved before player profiles existed
   static const _legacyPlayedKey = 'num_games_played';
@@ -113,6 +156,15 @@ class LocalPlayerRepository implements PlayerRepository {
     await prefs.remove(_playedKey(name));
     await prefs.remove(_wonKey(name));
     await prefs.remove(_passwordKey(name));
+
+    //Remove the player from every deal's history too
+    final deals = _loadAllDeals();
+    for (final players in deals.values) {
+      players.remove(name);
+    }
+    deals.removeWhere((_, players) => players.isEmpty);
+    await _saveAllDeals(deals);
+
     if (prefs.getString(_lastPlayerKey) == name) {
       await prefs.remove(_lastPlayerKey);
     }
@@ -160,6 +212,42 @@ class LocalPlayerRepository implements PlayerRepository {
     await prefs.setInt(_playedKey(player), stats.gamesPlayed);
     await prefs.setInt(_wonKey(player), stats.gamesWon);
   }
+
+  Map<String, Map<String, List<int>>> _loadAllDeals() {
+    final json = prefs.getString(_dealHistoryKey);
+    if (json == null) return {};
+    final decoded = jsonDecode(json) as Map<String, dynamic>;
+    return decoded.map((dealId, players) => MapEntry(
+        dealId,
+        (players as Map<String, dynamic>).map((player, counts) => MapEntry(
+            player, (counts as List).map((c) => c as int).toList()))));
+  }
+
+  Future<void> _saveAllDeals(Map<String, Map<String, List<int>>> deals) =>
+      prefs.setString(_dealHistoryKey, jsonEncode(deals));
+
+  @override
+  Future<DealHistory> dealHistory(String dealId) async {
+    final players = _loadAllDeals()[dealId] ?? {};
+    return DealHistory(players.map((player, counts) =>
+        MapEntry(player, DealRecord(played: counts[0], won: counts[1]))));
+  }
+
+  @override
+  Future<void> recordDealPlayed(String dealId, String player) async {
+    final deals = _loadAllDeals();
+    final counts = deals.putIfAbsent(dealId, () => {}).putIfAbsent(player, () => [0, 0]);
+    counts[0]++;
+    await _saveAllDeals(deals);
+  }
+
+  @override
+  Future<void> recordDealWon(String dealId, String player) async {
+    final deals = _loadAllDeals();
+    final counts = deals.putIfAbsent(dealId, () => {}).putIfAbsent(player, () => [0, 0]);
+    counts[1]++;
+    await _saveAllDeals(deals);
+  }
 }
 
 /// Who is signed in, and the stats calls the rest of the app uses.
@@ -194,6 +282,26 @@ class PlayerSession {
     final player = currentPlayer.value;
     if (player == null) return const PlayerStats();
     return repository.loadStats(player);
+  }
+
+  /// Call when a deal is dealt. Returns everyone's history on this deal from
+  /// before this game, then counts this game as played.
+  static Future<DealHistory> startDeal(String dealId) async {
+    final history = await repository.dealHistory(dealId);
+    final player = currentPlayer.value;
+    if (player != null) {
+      await repository.recordDealPlayed(dealId, player);
+      await recordGamePlayed();
+    }
+    return history;
+  }
+
+  /// Call once when the current player wins [dealId].
+  static Future<void> recordDealWon(String dealId) async {
+    final player = currentPlayer.value;
+    if (player == null) return;
+    await repository.recordDealWon(dealId, player);
+    await recordGameWon();
   }
 
   static Future<void> recordGamePlayed() async {
