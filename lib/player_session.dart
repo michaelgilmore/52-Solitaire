@@ -211,6 +211,18 @@ class PlayerSession {
     await repository.saveStats(player, s.copyWith(gamesWon: s.gamesWon + 1));
   }
 
+  /// Stats for every player added together.
+  static Future<PlayerStats> allPlayersStats() async {
+    int played = 0;
+    int won = 0;
+    for (final player in await repository.listPlayers()) {
+      final s = await repository.loadStats(player);
+      played += s.gamesPlayed;
+      won += s.gamesWon;
+    }
+    return PlayerStats(gamesPlayed: played, gamesWon: won);
+  }
+
   static Future<void> resetStats() async {
     final player = currentPlayer.value;
     if (player == null) return;

@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_colorpicker/flutter_colorpicker.dart';
+import 'package:gsolitaire/deals_52.dart';
+import 'package:gsolitaire/deals_calculator.dart';
 import 'package:gsolitaire/game_screen.dart';
 import 'package:gsolitaire/login_screen.dart';
 import 'package:gsolitaire/player_session.dart';
@@ -284,6 +286,68 @@ class _SettingsState extends State<Settings> {
         const SnackBar(content: Text('Password changed')));
   }
 
+  static String _winRate(PlayerStats stats) => stats.gamesPlayed == 0
+      ? '-'
+      : '${(100 * stats.gamesWon / stats.gamesPlayed).toStringAsFixed(1)}%';
+
+  /// How much of the 52! possible deals have been played.
+  Widget _buildDealsProgress(Color? foreground) {
+    return FutureBuilder<List<PlayerStats>>(
+      future: Future.wait(
+          [PlayerSession.stats(), PlayerSession.allPlayersStats()]),
+      builder: (context, snapshot) {
+        if (!snapshot.hasData) return const CircularProgressIndicator();
+        final mine = snapshot.data![0];
+        final everyone = snapshot.data![1];
+        final myPercent = Deals52.percentText(mine.gamesPlayed);
+
+        final heading = TextStyle(fontSize: 20, color: foreground);
+        final body = TextStyle(fontSize: 14, color: foreground);
+        final small = TextStyle(
+            fontSize: 11, fontStyle: FontStyle.italic, color: foreground);
+
+        return Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Column(
+            children: [
+              Text('52! Progress', style: heading),
+              const SizedBox(height: 6),
+              Text('Possible deals: 52! ≈ ${Deals52.totalDealsText()}',
+                  style: body, textAlign: TextAlign.center),
+              const SizedBox(height: 10),
+              Text(
+                  'You: ${mine.gamesPlayed} games, ${_winRate(mine)} won\n'
+                  'Share of all deals: ${Deals52.fractionText(mine.gamesPlayed)}',
+                  style: body,
+                  textAlign: TextAlign.center),
+              if (myPercent != null)
+                Text(
+                    "That's ${myPercent.percent}, "
+                    'with ${myPercent.zeros} zeros after the decimal point.',
+                    style: body,
+                    textAlign: TextAlign.center),
+              const SizedBox(height: 10),
+              Text(
+                  'All players: ${everyone.gamesPlayed} games, '
+                  '${everyone.gamesWon} won (${_winRate(everyone)})\n'
+                  'Share of all deals: ${Deals52.fractionText(everyone.gamesPlayed)}',
+                  style: body,
+                  textAlign: TextAlign.center),
+              const SizedBox(height: 10),
+              Text(
+                  'Playing one game every second, it would take about '
+                  '${Deals52.yearsAtOnePerSecondText()} years to play them all.',
+                  style: small,
+                  textAlign: TextAlign.center),
+              Text('Assumes every game played was a different deal.',
+                  style: small, textAlign: TextAlign.center),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
   Widget _buildSettings(BuildContext context, Object? data) {
     final prefs = data as SharedPreferences;
     final foreground =
@@ -333,6 +397,11 @@ class _SettingsState extends State<Settings> {
         ElevatedButton(
             onPressed: () => _changePassword(context),
             child: const Text('Change Password')),
+
+        const SizedBox(height: 10),
+        const Divider(),
+        _buildDealsProgress(foreground),
+        DealsCalculator(foreground: foreground),
 
         const SizedBox(height: 10),
         const Divider(),

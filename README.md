@@ -20,6 +20,7 @@ NOTE: This may not work if you have updates to install in Android Studio.
 - Added a password for each player, needed to sign in or remove the player. Passwords can be changed in Settings.
 - Stats recorded before this version go to the first player created.
 - Added Switch Player button in Settings.
+- Added 52! Progress section in Settings showing what share of the 52! possible deals you and all players have played, plus a calculator for how long it would take a group of people to play every deal.
 
 # v1.8 12/4/2026
 - Fixed bug where dragging a card from a foundation pile sometimes left a duplicate behind.
