@@ -9,7 +9,7 @@ class GSolitaireApp extends StatelessWidget {
   const GSolitaireApp({super.key});
 
   // ignore: constant_identifier_names
-  static const APP_VERSION = '1.7';
+  static const APP_VERSION = '1.8';
 
   @override
   Widget build(BuildContext context) {

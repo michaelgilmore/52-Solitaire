@@ -15,6 +15,11 @@ NOTE: This may not work if you have updates to install in Android Studio.
 
 ## Release Notes
 
+# v1.8 12/4/2026
+- Fixed bug where dragging a card from a foundation pile sometimes left a duplicate behind.
+- Fixed error when dragging a card from the waste pile (or an ace between foundations) onto a foundation.
+- Fixed cards in a foundation staying linked to the card placed on them, which could block moving them back to a foundation.
+
 # v1.7 2/1/2025
 - Add ability to save game and replay it later.
 - Fixed won count bug.

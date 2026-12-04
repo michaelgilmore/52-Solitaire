@@ -409,16 +409,12 @@ class _GameScreenState extends State<GameScreen> {
 
                                   if(foundation[j].isEmpty) {
                                     if(droppedCard.value == PlayingCard.values[0]/*Ace*/) {
-                                      int i = droppedCard.currentPile - 1;
-                                      moveFromTableauToFoundation(i, j);
+                                      moveCardToFoundation(droppedCard, j);
                                     }
                                   }
-                                  if (foundation[j].isNotEmpty) {
-                                    if (isValidFoundationDrop(
-                                        foundation[j].last, droppedCard)) {
-                                      int i = droppedCard.currentPile - 1;
-                                      moveFromTableauToFoundation(i, j);
-                                    }
+                                  else if (isValidFoundationDrop(
+                                      foundation[j].last, droppedCard)) {
+                                    moveCardToFoundation(droppedCard, j);
                                   }
 
                                   if(checkForWin()) {
@@ -816,8 +812,15 @@ class _GameScreenState extends State<GameScreen> {
         if(card.currentPile == PlayingCard.DRAG_SOURCE_FOUNDATIONS[i]) {
           // print('Transferring card from foundation ${i+1} to $newPile');
           targetPile.add(foundation[i].removeLast());
+          targetPile.last.currentPile = newPileNumber;
+          targetPile.last.cardOnTopOfThisOne = null;
+
+          //The card now on top of this foundation has nothing on it
+          if(foundation[i].isNotEmpty) {
+            foundation[i].last.cardOnTopOfThisOne = null;
+          }
+          break;
         }
-        targetPile.last.currentPile = newPileNumber;
       }
     });
   }
@@ -944,7 +947,6 @@ class _GameScreenState extends State<GameScreen> {
         }
         else if (isValidFoundationDrop(foundation[i].last, waste.last)) {
           // print('Moving card to foundation');
-          foundation[i].last.cardOnTopOfThisOne = waste.last;
           foundation[i].add(waste.removeLast());
           foundation[i].last.currentPile =
           PlayingCard.DRAG_SOURCE_FOUNDATIONS[i];
@@ -971,6 +973,34 @@ class _GameScreenState extends State<GameScreen> {
     });
   }
 
+  //Move a dragged card onto foundation j, from whichever pile it is in now
+  void moveCardToFoundation(PlayingCard card, int j) {
+    if(card.currentPile == PlayingCard.DRAG_SOURCE_WASTE) {
+      setState(() {
+        foundation[j].add(waste.removeLast());
+        foundation[j].last.cardOnTopOfThisOne = null;
+        foundation[j].last.currentPile = PlayingCard.DRAG_SOURCE_FOUNDATIONS[j];
+      });
+      return;
+    }
+
+    int tableauIndex = PlayingCard.DRAG_SOURCE_TABLEAUS.indexOf(card.currentPile);
+    if(tableauIndex >= 0) {
+      moveFromTableauToFoundation(tableauIndex, j);
+      return;
+    }
+
+    //An ace dragged from one foundation pile to another
+    int foundationIndex = PlayingCard.DRAG_SOURCE_FOUNDATIONS.indexOf(card.currentPile);
+    if(foundationIndex >= 0 && foundationIndex != j) {
+      setState(() {
+        foundation[j].add(foundation[foundationIndex].removeLast());
+        foundation[j].last.cardOnTopOfThisOne = null;
+        foundation[j].last.currentPile = PlayingCard.DRAG_SOURCE_FOUNDATIONS[j];
+      });
+    }
+  }
+
   void moveFromTableauToFoundation(int i, int j) {
     // print('moveFromTableauToFoundation($i, $j)');
 
@@ -981,13 +1011,16 @@ class _GameScreenState extends State<GameScreen> {
     //Clean up the new card's connections
     // print('Dragging to foundation $j');
     // print('Previous pile ${droppedCard.currentPile}');
-    if(tableau[droppedCard.currentPile-1].isNotEmpty) {
-      PlayingCard cardUnder = tableau[droppedCard.currentPile - 1].last;
+    if(tableau[i].isNotEmpty) {
+      PlayingCard cardUnder = tableau[i].last;
       // print('Card under was ${cardUnder.toStr()}');
       cardUnder.cardOnTopOfThisOne = null;
-      foundation[j].last.currentPile = PlayingCard
-          .DRAG_SOURCE_FOUNDATIONS[j];
     }
+
+    //Always mark the card as being in the foundation, even when the tableau
+    //pile it came from is now empty. Otherwise it keeps its old tableau pile
+    //number and dragging it back out adds a copy without removing it here.
+    droppedCard.currentPile = PlayingCard.DRAG_SOURCE_FOUNDATIONS[j];
   }
 
   void showYouWinDialog(BuildContext context) {
