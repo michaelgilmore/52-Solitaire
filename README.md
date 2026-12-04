@@ -15,6 +15,12 @@ NOTE: This may not work if you have updates to install in Android Studio.
 
 ## Release Notes
 
+# v2.0 12/4/2026
+- Added players: pick or add a player at startup, and game statistics are saved for each player.
+- Added a password for each player, needed to sign in or remove the player. Passwords can be changed in Settings.
+- Stats recorded before this version go to the first player created.
+- Added Switch Player button in Settings.
+
 # v1.8 12/4/2026
 - Fixed bug where dragging a card from a foundation pile sometimes left a duplicate behind.
 - Fixed error when dragging a card from the waste pile (or an ace between foundations) onto a foundation.

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_colorpicker/flutter_colorpicker.dart';
 import 'package:gsolitaire/game_screen.dart';
+import 'package:gsolitaire/login_screen.dart';
+import 'package:gsolitaire/player_session.dart';
 import 'package:gsolitaire/main.dart';
 import 'package:gsolitaire/playing_card.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -248,27 +250,89 @@ class _SettingsState extends State<Settings> {
     );
   }
 
+  Future<void> _changePassword(BuildContext context) async {
+    final player = PlayerSession.currentPlayer.value;
+    if (player == null) return;
+
+    //Players created before v2.0 may not have a password to check yet
+    if (await PlayerSession.repository.hasPassword(player)) {
+      if (!context.mounted) return;
+      final current = await showDialog<String>(
+        context: context,
+        builder: (context) => PasswordDialog(
+          title: 'Current password',
+          validate: (password) async =>
+              await PlayerSession.repository.checkPassword(player, password)
+                  ? null
+                  : 'Wrong password',
+        ),
+      );
+      if (current == null) return;
+    }
+
+    if (!context.mounted) return;
+    final newPassword = await showDialog<String>(
+      context: context,
+      builder: (context) =>
+          const PasswordDialog(title: 'New password', confirm: true),
+    );
+    if (newPassword == null) return;
+    await PlayerSession.repository.setPassword(player, newPassword);
+
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Password changed')));
+  }
+
   Widget _buildSettings(BuildContext context, Object? data) {
     final prefs = data as SharedPreferences;
+    final foreground =
+        Settings.colorMapNotifier.value[Settings.COLOR_AREA_APP_FOREGROUND];
     return Column(
       children: [
-        Text('Games Played: ${prefs.getInt('num_games_played') ?? 0}',
-            style: TextStyle(
-                fontSize: 20,
-                color: Settings.colorMapNotifier
-                    .value[Settings.COLOR_AREA_APP_FOREGROUND])),
-        Text('Games Won: ${prefs.getInt('num_games_won') ?? 0}',
-            style: TextStyle(
-                fontSize: 20,
-                color: Settings.colorMapNotifier
-                    .value[Settings.COLOR_AREA_APP_FOREGROUND])),
+        Text('Player: ${PlayerSession.currentPlayer.value ?? ''}',
+            style: TextStyle(fontSize: 20, color: foreground)),
+        FutureBuilder<PlayerStats>(
+          future: PlayerSession.stats(),
+          builder: (context, snapshot) {
+            final stats = snapshot.data ?? const PlayerStats();
+            return Column(
+              children: [
+                Text('Games Played: ${stats.gamesPlayed}',
+                    style: TextStyle(fontSize: 20, color: foreground)),
+                Text('Games Won: ${stats.gamesWon}',
+                    style: TextStyle(fontSize: 20, color: foreground)),
+              ],
+            );
+          },
+        ),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            ElevatedButton(
+                onPressed: () async {
+                  await PlayerSession.resetStats();
+                  setState(() {});
+                },
+                child: const Text('Reset Counts')),
+            const SizedBox(width: 10),
+            ElevatedButton(
+                onPressed: () async {
+                  await PlayerSession.signOut();
+                  if (!context.mounted) return;
+                  //Leaves the current game and returns to "Who's playing?"
+                  Navigator.of(context).pushAndRemoveUntil(
+                    MaterialPageRoute(
+                        builder: (context) => const LoginScreen()),
+                    (route) => false,
+                  );
+                },
+                child: const Text('Switch Player')),
+          ],
+        ),
         ElevatedButton(
-            onPressed: () {
-              prefs.setInt('num_games_played', 0);
-              prefs.setInt('num_games_won', 0);
-              setState(() {});
-            },
-            child: const Text('Reset Counts')),
+            onPressed: () => _changePassword(context),
+            child: const Text('Change Password')),
 
         const SizedBox(height: 10),
         const Divider(),

@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:gsolitaire/player_session.dart';
 import 'package:gsolitaire/playing_card.dart';
 import 'package:gsolitaire/quote.dart';
 import 'package:gsolitaire/settings.dart';
@@ -282,7 +283,14 @@ class _GameScreenState extends State<GameScreen> {
                       Image.asset(
                           'assets/images/52!-logo.png', width: 40, height: 40),
                       const SizedBox(width: 6),
-                      Text('Solitaire', style: TextStyle(color: appForegroundColor)),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('Solitaire', style: TextStyle(color: appForegroundColor)),
+                          Text(PlayerSession.currentPlayer.value ?? '',
+                              style: TextStyle(fontSize: 10, color: appForegroundColor)),
+                        ],
+                      ),
                     ],
                   ),
                   Row(
@@ -879,8 +887,7 @@ class _GameScreenState extends State<GameScreen> {
 
     setState(() {});
 
-    final num_games_played = prefs.getInt('num_games_played') ?? 0;
-    await prefs.setInt('num_games_played', num_games_played + 1);
+    await PlayerSession.recordGamePlayed();
   }
 
   void setUpGame() {
@@ -1025,8 +1032,7 @@ class _GameScreenState extends State<GameScreen> {
 
   void showYouWinDialog(BuildContext context) {
 
-    int numGamesWon = prefs.getInt('num_games_won') ?? 0;
-    prefs.setInt('num_games_won', numGamesWon + 1);
+    PlayerSession.recordGameWon();
 
     showDialog(
         context: context,
